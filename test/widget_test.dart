@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 
 import 'package:visitor/core/network/api_client.dart';
 import 'package:visitor/main.dart';
+import 'package:visitor/models/visiteur.dart';
 import 'package:visitor/screens/add_visiteur_screen.dart';
 import 'package:visitor/screens/home_screen.dart';
 import 'package:visitor/services/api_service.dart';
@@ -180,5 +181,22 @@ TERMINAL_API_KEY=cle-test
     await tester.tap(find.text('Documents restitués, confirmer'));
     await tester.pumpAndSettle();
     expect(departsEnvoyes, 1);
+  });
+
+  test('Une visite en cours dépasse la durée maximale à 8 h', () {
+    final v = Visiteur.fromJson({
+      'id': 1, 'nom': 'Stan', 'prenom': 'Zeze', 'num_cni': 'CI1',
+      'heure_arr': '08:30:00', 'heure_dep': null, 'date': '2026-12-15', 'motif': 'RDV',
+    });
+    expect(v.depasseDureeMax(DateTime(2026, 12, 15, 16, 29)), isFalse);
+    expect(v.depasseDureeMax(DateTime(2026, 12, 15, 16, 30)), isTrue);
+    expect(v.depasseDureeMax(DateTime(2026, 12, 16, 9, 0)), isTrue);
+
+    final partie = Visiteur.fromJson({
+      'id': 2, 'nom': 'Kone', 'prenom': 'Awa', 'num_cni': 'CI2', 'heure_arr': '08:00:00',
+      'heure_dep': '16:00:00', 'date': '2026-12-15', 'motif': 'RDV', 'depart_auto': true,
+    });
+    expect(partie.depasseDureeMax(DateTime(2026, 12, 15, 20, 0)), isFalse);
+    expect(partie.departAuto, isTrue);
   });
 }

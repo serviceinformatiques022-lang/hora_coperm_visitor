@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/visiteur.dart';
 import '../services/api_service.dart';
@@ -25,14 +27,21 @@ class HomeScreenState extends State<HomeScreen> {
 
   static const int maxVisitesConfirmees = 5;
 
+  /// Rafraîchit l'écran chaque minute : une visite peut franchir les 8 h.
+  Timer? _horloge;
+
   @override
   void initState() {
     super.initState();
     chargerDonnees();
+    _horloge = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _horloge?.cancel();
     searchController.dispose();
     super.dispose();
   }
@@ -253,6 +262,29 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _alerteDepassement(int nombre) {
+    final pluriel = nombre > 1;
+    return Container(
+      padding: const EdgeInsets.all(PacSpace.s3),
+      decoration: BoxDecoration(
+        color: PacColors.dangerSoft,
+        borderRadius: BorderRadius.circular(PacRadius.lg),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.schedule, color: PacColors.dangerStrong, size: 22),
+        const SizedBox(width: PacSpace.s3),
+        Expanded(
+          child: Text(
+            "$nombre visiteur${pluriel ? "s" : ""} sur site depuis plus de 8 h, "
+            "la durée de la journée de travail : confirmez ${pluriel ? "leur" : "son"} "
+            "départ.",
+            style: PacText.bodyStrong.copyWith(color: PacColors.dangerStrong),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _boutonDepart(Visiteur v) {
     final isConfirming = confirmingId == v.id;
     return OutlinedButton.icon(
@@ -269,7 +301,13 @@ class HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final total = stats["total_visiteurs"] ?? 0;
     final presents = stats["sur_site"] ?? 0;
-    final actifs = visiteursFiltres;
+    final maintenant = DateTime.now();
+    // Les visites qui dépassent 8 h d'abord : leur départ est à confirmer en priorité.
+    final actifs = [
+      ...visiteursFiltres.where((v) => v.depasseDureeMax(maintenant)),
+      ...visiteursFiltres.where((v) => !v.depasseDureeMax(maintenant)),
+    ];
+    final depassees = visiteurs.where((v) => v.depasseDureeMax(maintenant)).length;
     final terminees = visiteursFiltress;
 
     return RefreshIndicator(
@@ -288,6 +326,10 @@ class HomeScreenState extends State<HomeScreen> {
                 _statistique("$presents", "Sur site"),
                 _statistique("$total", "Enregistrées aujourd'hui"),
               ]),
+              if (depassees > 0) ...[
+                const SizedBox(height: PacSpace.s4),
+                _alerteDepassement(depassees),
+              ],
               const SizedBox(height: PacSpace.s4),
               TextField(
                 controller: searchController,
@@ -326,7 +368,9 @@ class HomeScreenState extends State<HomeScreen> {
                           for (final v in actifs)
                             VisiteurTile(
                               visiteur: v,
-                              status: VisitStatus.enCours,
+                              status: v.depasseDureeMax(maintenant)
+                                  ? VisitStatus.depassee
+                                  : VisitStatus.enCours,
                               action: _boutonDepart(v),
                             ),
                         ],
@@ -343,7 +387,11 @@ class HomeScreenState extends State<HomeScreen> {
                       ? const [CardMessage("Aucun départ enregistré aujourd'hui.")]
                       : [
                           for (final v in terminees)
-                            VisiteurTile(visiteur: v, status: VisitStatus.terminee),
+                            VisiteurTile(
+                                visiteur: v,
+                                status: v.departAuto
+                                    ? VisitStatus.departAuto
+                                    : VisitStatus.terminee),
                         ],
             ),
           ),

@@ -6,7 +6,7 @@ import '../models/visiteur.dart';
 import '../theme/tokens.dart';
 
 /// Statuts d'une visite, affichés par [StatusBadge].
-enum VisitStatus { enCours, terminee }
+enum VisitStatus { enCours, depassee, terminee, departAuto }
 
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.status, {super.key});
@@ -14,8 +14,12 @@ class StatusBadge extends StatelessWidget {
 
   static const _map = {
     VisitStatus.enCours: ('En cours', PacColors.primarySoft, PacColors.primary),
+    VisitStatus.depassee:
+        ('Plus de 8 h', PacColors.dangerSoft, PacColors.dangerStrong),
     VisitStatus.terminee:
         ('Terminée', PacColors.successSoft, PacColors.successStrong),
+    VisitStatus.departAuto:
+        ('Départ auto', PacColors.warningSoft, PacColors.warningStrong),
   };
 
   @override
@@ -155,7 +159,8 @@ class VisiteurTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final v = visiteur;
     final personnes = "${v.nbrVisiteur} personne${v.nbrVisiteur > 1 ? "s" : ""}";
-    final enCours = status == VisitStatus.enCours;
+    final enCours =
+        status == VisitStatus.enCours || status == VisitStatus.depassee;
 
     return InkWell(
       onTap: onTap,
@@ -186,8 +191,8 @@ class VisiteurTile extends StatelessWidget {
                   style: PacText.numeric.copyWith(color: PacColors.inkBody),
                 ),
                 const SizedBox(height: 2),
-                if (enCours)
-                  const StatusBadge(VisitStatus.enCours)
+                if (enCours || status == VisitStatus.departAuto)
+                  StatusBadge(status)
                 else
                   Text(v.duree,
                       style: PacText.caption.copyWith(color: PacColors.inkMuted)),

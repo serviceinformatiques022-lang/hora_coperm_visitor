@@ -159,7 +159,9 @@ class VisitesConfirmeesScreenState extends State<VisitesConfirmeesScreen> {
                           for (final v in liste)
                             VisiteurTile(
                               visiteur: v,
-                              status: VisitStatus.terminee,
+                              status: v.departAuto
+                                  ? VisitStatus.departAuto
+                                  : VisitStatus.terminee,
                               onTap: () => _ouvrirDetails(v),
                             ),
                         ],
@@ -207,7 +209,8 @@ class _DetailsSheet extends StatelessWidget {
               Expanded(
                 child: Text(v.nomComplet, style: PacText.title.copyWith(color: PacColors.ink)),
               ),
-              const StatusBadge(VisitStatus.terminee),
+              StatusBadge(
+                  v.departAuto ? VisitStatus.departAuto : VisitStatus.terminee),
             ]),
             const SizedBox(height: PacSpace.s4),
             const Divider(),
