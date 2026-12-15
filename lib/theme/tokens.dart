@@ -1,7 +1,6 @@
 // Jetons du design system « PAC-CI Mobile ».
 // À terme, ce fichier doit vivre dans le package partagé `pac_ci_ui`.
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 abstract final class PacColors {
   static const primary = Color(0xFF3D6AB0);
@@ -54,8 +53,11 @@ abstract final class PacShadow {
 }
 
 abstract final class PacText {
-  static TextStyle _s(double size, double height, FontWeight w) =>
-      GoogleFonts.ibmPlexSans(fontSize: size, height: height / size, fontWeight: w);
+  /// Police embarquée dans `assets/fonts/ibm_plex_sans` (400, 500, 600, 700).
+  static const fontFamily = 'IBM Plex Sans';
+
+  static TextStyle _s(double size, double height, FontWeight w) => TextStyle(
+      fontFamily: fontFamily, fontSize: size, height: height / size, fontWeight: w);
 
   static final display = _s(24, 30, FontWeight.w700);
   static final title = _s(20, 26, FontWeight.w700);

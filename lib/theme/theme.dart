@@ -46,6 +46,7 @@ ThemeData pacTheme() {
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: PacText.fontFamily,
     colorScheme: scheme,
     textTheme: text,
     scaffoldBackgroundColor: PacColors.background,

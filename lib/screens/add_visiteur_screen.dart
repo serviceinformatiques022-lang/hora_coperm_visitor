@@ -40,62 +40,86 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     super.dispose();
   }
 
-  void rechercherVisiteur(String value) {
+  /// Longueur minimale avant d'interroger l'API (correspondance exacte côté serveur).
+  static const _longueurMinCni = 5;
+
+  /// Vrai quand nom / prénom / téléphone viennent de la recherche : on ne les
+  /// efface alors que si le numéro change, jamais une saisie faite à la main.
+  bool _autoRempli = false;
+
+  /// Numéro de la dernière recherche lancée : une réponse plus ancienne est ignorée.
+  int _rechercheId = 0;
+
+  void rechercherVisiteur(String value, {bool immediate = false}) {
     debounce?.cancel();
+    final cni = value.trim();
+
+    if (_autoRempli) {
+      nomController.clear();
+      prenomController.clear();
+      telephoneController.clear();
+      _autoRempli = false;
+    }
     setState(() {
       searchMessage = null;
       _searchSuccess = null;
+      loadingSearch = false;
     });
 
-    if (value.trim().length < 5) return;
+    if (cni.length < _longueurMinCni) return;
 
-    debounce = Timer(const Duration(milliseconds: 600), () async {
-      if (!mounted) return;
-      setState(() => loadingSearch = true);
+    debounce = Timer(
+      immediate ? Duration.zero : const Duration(milliseconds: 500),
+      () => _lancerRecherche(cni),
+    );
+  }
 
-      try {
-        final visiteur = await ApiService.rechercherCni(value.trim());
-        if (!mounted || cniController.text.trim() != value.trim()) return;
+  Future<void> _lancerRecherche(String cni) async {
+    if (!mounted) return;
+    final id = ++_rechercheId;
+    setState(() => loadingSearch = true);
 
+    try {
+      final visiteur = await ApiService.rechercherCni(cni);
+      if (!mounted || id != _rechercheId) return;
+
+      setState(() {
         if (visiteur != null) {
-          setState(() {
-            nomController.text = visiteur["nom"] ?? "";
-            prenomController.text = visiteur["prenom"] ?? "";
-            telephoneController.text = visiteur["telephone"] ?? "";
-            searchMessage = "Visiteur retrouvé. Informations renseignées.";
-            _searchSuccess = true;
-          });
+          nomController.text = visiteur["nom"]?.toString() ?? "";
+          prenomController.text = visiteur["prenom"]?.toString() ?? "";
+          telephoneController.text = visiteur["telephone"]?.toString() ?? "";
+          _autoRempli = true;
+          searchMessage = "Visiteur déjà venu : informations renseignées.";
+          _searchSuccess = true;
         } else {
-          setState(() {
-            nomController.clear();
-            prenomController.clear();
-            telephoneController.clear();
-            searchMessage = "Nouveau visiteur : remplissez les champs ci-dessous.";
-            _searchSuccess = false;
-          });
+          searchMessage =
+              "Aucun visiteur avec ce numéro : remplissez les champs ci-dessous.";
+          _searchSuccess = false;
         }
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            searchMessage =
-                "Recherche impossible. Vérifiez la connexion ou saisissez les champs.";
-            _searchSuccess = null;
-          });
-        }
-      } finally {
-        if (mounted) setState(() => loadingSearch = false);
-      }
-    });
+      });
+    } catch (e) {
+      if (!mounted || id != _rechercheId) return;
+      setState(() {
+        searchMessage = "Recherche impossible : $e";
+        _searchSuccess = null;
+      });
+    } finally {
+      if (mounted && id == _rechercheId) setState(() => loadingSearch = false);
+    }
   }
 
   void viderFormulaire() {
+    debounce?.cancel();
     nomController.clear();
     prenomController.clear();
     cniController.clear();
     telephoneController.clear();
     motifController.clear();
     nbrController.text = "1";
+    _autoRempli = false;
+    _rechercheId++;
     setState(() {
+      loadingSearch = false;
       searchMessage = null;
       _searchSuccess = null;
     });
@@ -155,6 +179,8 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     required IconData icon,
     TextInputType keyboardType = TextInputType.text,
     ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmitted,
+    TextCapitalization capitalization = TextCapitalization.none,
     List<TextInputFormatter>? formatters,
     Widget? suffix,
     TextInputAction action = TextInputAction.next,
@@ -165,6 +191,8 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
         controller: controller,
         keyboardType: keyboardType,
         onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        textCapitalization: capitalization,
         inputFormatters: formatters,
         textInputAction: action,
         style: PacText.body.copyWith(color: PacColors.inkBody),
@@ -217,6 +245,8 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
                     controller: cniController,
                     icon: Icons.fingerprint,
                     onChanged: rechercherVisiteur,
+                    onSubmitted: (v) => rechercherVisiteur(v, immediate: true),
+                    capitalization: TextCapitalization.characters,
                     suffix: loadingSearch
                         ? const Padding(
                             padding: EdgeInsets.all(14),
