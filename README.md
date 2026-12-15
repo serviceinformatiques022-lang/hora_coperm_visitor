@@ -1,17 +1,26 @@
-# visitor
+# PAC-CI · Visiteurs
 
-A new Flutter project.
+Terminal d'accueil : enregistrement des visiteurs, suivi des visites en cours et confirmation des départs. Client de l'API Django PAC-CI / CoPerm (`/api/visiteur/...`).
 
-## Getting Started
+## Configuration
 
-This project is a starting point for a Flutter application.
+Même mécanisme que l'app de pointage HORA - COPERM : un fichier `.env` (non versionné) lu au démarrage.
 
-A few resources to get you started if this is your first Flutter project:
+1. Copier `.env.example` en `.env`.
+2. Renseigner :
+   - `API_BASE_URL` : racine de l'API, sans `/` final (ex. `http://192.168.1.10:8000/api`).
+   - `TERMINAL_API_KEY` : clé du terminal, envoyée dans l'en-tête `X-Terminal-Key`.
+3. Côté Django, ajouter cette clé à `POINTAGE_API_KEYS` dans `app/core/.env` (clés séparées par des virgules, une par terminal), puis redémarrer le serveur.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Sans clé valide, le serveur répond 403 et l'app affiche « Terminal non autorisé ».
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Générer une clé : `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+
+## Lancer
+
+```
+flutter pub get
+flutter run
+```
+
+Plus besoin de `--dart-define-from-file=.env`.

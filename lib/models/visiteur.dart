@@ -40,6 +40,9 @@ class Visiteur {
 
   bool get estSurSite => heureDep == null;
 
+  /// « OULAI Kennest » : nom de famille en capitales, comme sur le web.
+  String get nomComplet => "${nom.toUpperCase()} $prenom".trim();
+
   String get duree {
     if (heureArr == null || heureDep == null) return "-";
     try {
@@ -48,7 +51,7 @@ class Visiteur {
       final arr = int.parse(arrParts[0]) * 60 + int.parse(arrParts[1]);
       final dep = int.parse(depParts[0]) * 60 + int.parse(depParts[1]);
       final duree = (dep - arr).clamp(0, 99999);
-      return "${duree ~/ 60} H ${duree % 60} min";
+      return "${duree ~/ 60} h ${duree % 60} min";
     } catch (_) {
       return "-";
     }

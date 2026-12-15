@@ -1,64 +1,51 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import '../core/config/app_config.dart';
+import '../core/error/failure.dart';
+import '../core/network/api_client.dart';
 
+/// Appels à l'API Django des visiteurs (`/api/visiteur/...`).
+///
+/// Passe par [ApiClient] : clé `X-Terminal-Key`, délais, messages d'erreur
+/// lisibles. Les erreurs remontent en [Failure] dont `toString()` est le
+/// message à afficher tel quel.
 class ApiService {
-  /// Définie dans `.env` et injectée avec `--dart-define-from-file=.env`.
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://stalling-daylong-scheme.ngrok-free.dev/api',
-  );
+  ApiService._();
 
-  static const Map<String, String> headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-  };
+  static ApiClient? _instance;
+
+  static ApiClient get _client => _instance ??= ApiClient(
+        baseUrl: AppConfig.apiBaseUrl,
+        terminalKey: AppConfig.terminalApiKey,
+      );
+
+  /// Pour les tests : remplace le client HTTP.
+  static set client(ApiClient value) => _instance = value;
 
   static Future<Map<String, dynamic>> statistiques() async {
-    final response = await http.get(
-      Uri.parse("$baseUrl/visiteur/statistiques/"),
-      headers: headers,
-    );
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    }
-    throw Exception("Erreur lors du chargement des statistiques");
+    final r = await _client.get('/visiteur/statistiques/');
+    _check(r, 'Erreur lors du chargement des statistiques.');
+    return r.data;
   }
 
   static Future<List<dynamic>> visiteursActifs() async {
-    final response = await http.get(
-      Uri.parse("$baseUrl/visiteur/actifs/"),
-      headers: headers,
-    );
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return data["results"] ?? [];
-    }
-    throw Exception("Impossible de récupérer les visiteurs");
+    final r = await _client.get('/visiteur/actifs/');
+    _check(r, 'Impossible de récupérer les visiteurs.');
+    return r.data['results'] as List<dynamic>? ?? const [];
   }
 
   static Future<List<dynamic>> visiteursConfirmes() async {
-    final response = await http.get(
-      Uri.parse("$baseUrl/visiteur/confirmes/"),
-      headers: headers,
-    );
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return data["results"] ?? [];
-    }
-    throw Exception("Impossible de récupérer les visites confirmées");
+    final r = await _client.get('/visiteur/confirmes/');
+    _check(r, 'Impossible de récupérer les visites terminées.');
+    return r.data['results'] as List<dynamic>? ?? const [];
   }
 
+  /// Visiteur déjà connu pour ce numéro de pièce, ou null.
   static Future<Map<String, dynamic>?> rechercherCni(String cni) async {
-    final uri = Uri.parse("$baseUrl/visiteur/by-cni/").replace(
-      queryParameters: {"num_cni": cni},
-    );
-    final response = await http.get(uri, headers: headers);
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      if (data["found"] == true) return data["visiteur"];
-      return null;
+    final r = await _client.get('/visiteur/by-cni/', query: {'num_cni': cni});
+    _check(r, 'Erreur lors de la recherche de la pièce.');
+    if (r.data['found'] == true) {
+      return r.data['visiteur'] as Map<String, dynamic>?;
     }
-    throw Exception("Erreur lors de la recherche CNI");
+    return null;
   }
 
   static Future<Map<String, dynamic>> enregistrerVisiteur({
@@ -69,50 +56,25 @@ class ApiService {
     required String motif,
     required int nbrVisiteur,
   }) async {
-    final response = await http.post(
-      Uri.parse("$baseUrl/visiteur/visitregister/"),
-      headers: headers,
-      body: jsonEncode({
-        "nom": nom,
-        "prenom": prenom,
-        "num_cni": cni,
-        "telephone": telephone,
-        "motif": motif,
-        "nbr_visiteur": nbrVisiteur,
-      }),
-    );
-
-    final data = jsonDecode(response.body);
-
-    if (response.statusCode == 201) return data;
-
-    if (response.statusCode == 400) {
-      final errors = data["errors"];
-      if (errors is Map && errors.isNotEmpty) {
-        final firstError = errors.values.first;
-        throw Exception(firstError is List ? firstError.first : firstError);
-      }
-      throw Exception(data["message"] ?? "Erreur de validation");
-    }
-
-    throw Exception("Erreur lors de l'enregistrement (${response.statusCode})");
+    final r = await _client.postJson('/visiteur/visitregister/', {
+      'nom': nom,
+      'prenom': prenom,
+      'num_cni': cni,
+      'telephone': telephone,
+      'motif': motif,
+      'nbr_visiteur': nbrVisiteur,
+    });
+    _check(r, "Erreur lors de l'enregistrement (${r.statusCode}).");
+    return r.data;
   }
 
   static Future<Map<String, dynamic>> confirmerDepart(int id) async {
-    final url = Uri.parse('$baseUrl/visiteur/$id/confirm-depart/');
+    final r = await _client.postJson('/visiteur/$id/confirm-depart/');
+    _check(r, 'Erreur serveur (${r.statusCode}).');
+    return r.data;
+  }
 
-    final response = await http.post(url, headers: headers);
-
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return jsonDecode(response.body);
-    }
-
-    try {
-      final errorData = jsonDecode(response.body);
-      throw Exception(errorData['message'] ?? "Erreur serveur inconnue");
-    } catch (_) {
-      throw Exception(
-          "Erreur serveur (${response.statusCode}). Vérifiez les logs Django.");
-    }
+  static void _check(ApiResponse r, String fallback) {
+    if (!r.isSuccess) throw Failure(r.errorMessage(fallback));
   }
 }

@@ -1,10 +1,59 @@
 import 'package:flutter/material.dart';
-import 'screens/home_screen.dart';
-import 'screens/add_visiteur_screen.dart';
-import 'screens/visites_confirmees_screen.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
-void main() {
+import 'core/config/app_config.dart';
+import 'screens/add_visiteur_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/visites_confirmees_screen.dart';
+import 'theme/theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await AppConfig.load();
+  } catch (e) {
+    // .env absent ou incomplet : on l'affiche plutôt que de planter au premier appel.
+    runApp(ConfigErrorApp(message: e.toString()));
+    return;
+  }
   runApp(const VisitorApp());
+}
+
+/// Écran affiché quand `.env` manque ou est incomplet.
+class ConfigErrorApp extends StatelessWidget {
+  const ConfigErrorApp({super.key, required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: pacTheme(),
+      home: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(PacSpace.s6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.settings_outlined, size: 40, color: PacColors.dangerStrong),
+                const SizedBox(height: PacSpace.s4),
+                Text('Configuration incomplète',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: PacSpace.s2),
+                Text(message),
+                const SizedBox(height: PacSpace.s4),
+                const Text(
+                    'Copiez .env.example en .env, renseignez API_BASE_URL et '
+                    'TERMINAL_API_KEY, puis relancez l\'application.'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class VisitorApp extends StatelessWidget {
@@ -13,19 +62,12 @@ class VisitorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      // title: 'Visitor',
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF6F8FF),
-        fontFamily: 'Roboto',
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF214FE5)),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF6F8FF),
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-        ),
-      ),
+      theme: pacTheme(),
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const MainScreen(),
     );
   }
@@ -45,9 +87,17 @@ class _MainScreenState extends State<MainScreen> {
   final GlobalKey<VisitesConfirmeesScreenState> confirmeesKey =
       GlobalKey<VisitesConfirmeesScreenState>();
 
+  static const _titres = ['PAC-CI · Visiteurs', 'Nouvelle visite', 'Visites terminées'];
+
   void ouvrirAccueil() {
     setState(() => selectedIndex = 0);
     homeKey.currentState?.chargerDonnees();
+  }
+
+  void _selectionner(int index) {
+    setState(() => selectedIndex = index);
+    if (index == 0) homeKey.currentState?.chargerDonnees();
+    if (index == 2) confirmeesKey.currentState?.chargerDonnees();
   }
 
   @override
@@ -55,11 +105,20 @@ class _MainScreenState extends State<MainScreen> {
     final isHome = selectedIndex == 0;
 
     return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(20),
-        child: AppBar(
-          automaticallyImplyLeading: false,
-        ),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: PacSpace.s4,
+        title: Row(children: [
+          if (isHome) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(PacRadius.md),
+              child: Image.asset('assets/logo/pac-ci-logo.png',
+                  width: 32, height: 32, semanticLabel: 'Logo PAC-CI'),
+            ),
+            const SizedBox(width: PacSpace.s3),
+          ],
+          Flexible(child: Text(_titres[selectedIndex], overflow: TextOverflow.ellipsis)),
+        ]),
       ),
       body: IndexedStack(
         index: selectedIndex,
@@ -71,48 +130,34 @@ class _MainScreenState extends State<MainScreen> {
       ),
       floatingActionButton: isHome
           ? FloatingActionButton(
-              onPressed: () => setState(() => selectedIndex = 1),
-              backgroundColor: const Color(0xFF003CB8),
-              foregroundColor: Colors.white,
-              elevation: 5,
-              shape: const CircleBorder(),
-              child: const Icon(Icons.add, size: 29),
+              onPressed: () => _selectionner(1),
+              tooltip: 'Nouvelle visite',
+              child: const Icon(Icons.person_add_alt_1_outlined),
             )
           : null,
-      bottomNavigationBar: Container(
+      bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFEFF1F7))),
+          border: Border(top: BorderSide(color: PacColors.border)),
+          boxShadow: PacShadow.raised,
         ),
-        child: BottomNavigationBar(
-          currentIndex: selectedIndex,
-          onTap: (index) {
-            setState(() => selectedIndex = index);
-            if (index == 0) homeKey.currentState?.chargerDonnees();
-            if (index == 2) confirmeesKey.currentState?.chargerDonnees();
-          },
-          backgroundColor: Colors.white,
-          elevation: 0,
-          selectedItemColor: const Color(0xFF0645D8),
-          unselectedItemColor: const Color(0xFF444B5D),
-          selectedFontSize: 11,
-          unselectedFontSize: 11,
-          type: BottomNavigationBarType.fixed,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined),
-              activeIcon: Icon(Icons.receipt_long),
-              label: "Visite en cours",
+        child: NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: _selectionner,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.badge_outlined),
+              selectedIcon: Icon(Icons.badge),
+              label: 'En cours',
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: Icon(Icons.person_add_alt_1_outlined),
-              activeIcon: Icon(Icons.person_add_alt_1),
-              label: "Nouvelle visite",
+              selectedIcon: Icon(Icons.person_add_alt_1),
+              label: 'Nouvelle',
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: Icon(Icons.fact_check_outlined),
-              activeIcon: Icon(Icons.fact_check),
-              label: "Visites confirmées",
+              selectedIcon: Icon(Icons.fact_check),
+              label: 'Terminées',
             ),
           ],
         ),

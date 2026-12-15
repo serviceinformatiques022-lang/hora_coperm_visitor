@@ -7,8 +7,8 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(const VisitorApp());
 
-    expect(find.text('Visite en cours'), findsOneWidget);
-    expect(find.text('Nouvelle visite'), findsWidgets);
-    expect(find.text('Visites confirmées'), findsWidgets);
+    expect(find.text('En cours'), findsOneWidget);
+    expect(find.text('Nouvelle'), findsOneWidget);
+    expect(find.text('Terminées'), findsOneWidget);
   });
 }

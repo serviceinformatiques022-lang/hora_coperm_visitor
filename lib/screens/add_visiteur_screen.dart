@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../theme/tokens.dart';
+import '../widgets/pac_widgets.dart';
 
 class AddVisiteurScreen extends StatefulWidget {
   final VoidCallback onSaved;
@@ -68,14 +70,15 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
             nomController.clear();
             prenomController.clear();
             telephoneController.clear();
-            searchMessage = "Nouveau visiteur. Veuillez remplir les champs.";
+            searchMessage = "Nouveau visiteur : remplissez les champs ci-dessous.";
             _searchSuccess = false;
           });
         }
       } catch (e) {
         if (mounted) {
           setState(() {
-            searchMessage = "Recherche impossible.";
+            searchMessage =
+                "Recherche impossible. Vérifiez la connexion ou saisissez les champs.";
             _searchSuccess = null;
           });
         }
@@ -109,12 +112,9 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
         telephoneController.text.trim().isEmpty ||
         motifController.text.trim().isEmpty ||
         nbr < 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Veuillez remplir tous les champs (Nombre >= 1)."),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showPacMessage(context,
+          "Remplissez tous les champs. Le nombre de visiteurs doit être au moins 1.",
+          erreur: true);
       return;
     }
 
@@ -132,13 +132,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result["message"] ?? "Visiteur enregistré avec succès."),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showPacMessage(context, result["message"] ?? "Visite enregistrée.");
 
       viderFormulaire();
 
@@ -147,13 +141,9 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Erreur : $e"),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showPacMessage(context,
+          "Enregistrement impossible : ${e.toString().replaceFirst('Exception: ', '')}",
+          erreur: true);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -163,201 +153,137 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     required String label,
     required TextEditingController controller,
     required IconData icon,
-    bool obligatoire = true,
     TextInputType keyboardType = TextInputType.text,
-    Function(String)? onChanged,
+    ValueChanged<String>? onChanged,
     List<TextInputFormatter>? formatters,
+    Widget? suffix,
+    TextInputAction action = TextInputAction.next,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFF384155),
-            fontWeight: FontWeight.w500,
-          ),
+    return LabeledField(
+      label: label,
+      field: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        onChanged: onChanged,
+        inputFormatters: formatters,
+        textInputAction: action,
+        style: PacText.body.copyWith(color: PacColors.inkBody),
+        decoration: InputDecoration(
+          prefixIcon: Icon(icon, size: 20),
+          suffixIcon: suffix,
         ),
-        const SizedBox(height: 7),
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          onChanged: onChanged,
-          inputFormatters: formatters,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, size: 19, color: const Color(0xFF555E72)),
-            filled: true,
-            fillColor: const Color(0xFFEEF2FF),
-            contentPadding: const EdgeInsets.symmetric(vertical: 17),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(11),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
+  Color get _couleurMessage => switch (_searchSuccess) {
+        true => PacColors.successStrong,
+        false => PacColors.inkMuted,
+        null => PacColors.dangerStrong,
+      };
+
   @override
   Widget build(BuildContext context) {
+    const espace = SizedBox(height: PacSpace.s4);
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 5, 18, 25),
+        padding: const EdgeInsets.only(bottom: PacSpace.s6),
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(15),
-              boxShadow: [
-                BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03), blurRadius: 7),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: const [
-                    Icon(Icons.assignment_ind_outlined,
-                        color: Color(0xFF0645D8), size: 21),
-                    SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        "Informations visiteur",
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-                    ),
-                    Text("* Requis",
-                        style: TextStyle(color: Colors.red, fontSize: 11)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                const Text("Numéro de la pièce",
-                    style: TextStyle(fontSize: 12)),
-                const SizedBox(height: 7),
-                TextField(
-                  controller: cniController,
-                  onChanged: rechercherVisiteur,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.fingerprint, size: 19),
-                    suffixIcon: loadingSearch
+          ExtendedHeader(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const PageTitle(breadcrumb: "Visiteurs", title: "Nouvelle visite"),
+              const SizedBox(height: PacSpace.s2),
+              Text(
+                "Saisissez la pièce d'identité : un visiteur déjà venu est retrouvé automatiquement.",
+                style: PacText.caption.copyWith(color: PacColors.inkMuted),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(PacSpace.s4),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(PacSpace.s4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text("Informations du visiteur",
+                      style: PacText.heading.copyWith(color: PacColors.ink)),
+                  Text("Tous les champs sont obligatoires.",
+                      style: PacText.caption.copyWith(color: PacColors.inkMuted)),
+                  espace,
+                  champ(
+                    label: "Numéro de la pièce",
+                    controller: cniController,
+                    icon: Icons.fingerprint,
+                    onChanged: rechercherVisiteur,
+                    suffix: loadingSearch
                         ? const Padding(
-                            padding: EdgeInsets.all(13),
+                            padding: EdgeInsets.all(14),
                             child: SizedBox(
-                              width: 16,
-                              height: 16,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2),
-                            ),
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2)),
                           )
                         : null,
-                    filled: true,
-                    fillColor: const Color(0xFFEEF2FF),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(11),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
-                ),
-                if (searchMessage != null) ...[
-                  const SizedBox(height: 7),
-                  Text(
-                    searchMessage!,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: _searchSuccess == true
-                          ? Colors.green
-                          : (_searchSuccess == false
-                              ? Colors.blueGrey
-                              : Colors.red),
-                    ),
+                  if (searchMessage != null) ...[
+                    const SizedBox(height: PacSpace.s1),
+                    Text(searchMessage!,
+                        style: PacText.caption.copyWith(color: _couleurMessage)),
+                  ],
+                  espace,
+                  champ(label: "Nom", controller: nomController, icon: Icons.badge_outlined),
+                  espace,
+                  champ(label: "Prénom", controller: prenomController, icon: Icons.person_outline),
+                  espace,
+                  champ(
+                    label: "Numéro de téléphone",
+                    controller: telephoneController,
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
                   ),
-                ],
-                const SizedBox(height: 18),
-                champ(
-                    label: "Nom",
-                    controller: nomController,
-                    icon: Icons.badge_outlined),
-                const SizedBox(height: 18),
-                champ(
-                    label: "Prénom",
-                    controller: prenomController,
-                    icon: Icons.person_outline),
-                const SizedBox(height: 18),
-                champ(
-                  label: "Numéro de téléphone",
-                  controller: telephoneController,
-                  icon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                ),
-                const SizedBox(height: 18),
-                champ(
-                  label: "Nombre de visiteurs",
-                  controller: nbrController,
-                  icon: Icons.groups_outlined,
-                  keyboardType: TextInputType.number,
-                  formatters: [FilteringTextInputFormatter.digitsOnly],
-                ),
-                const SizedBox(height: 18),
-                champ(
+                  espace,
+                  champ(
+                    label: "Nombre de visiteurs",
+                    controller: nbrController,
+                    icon: Icons.groups_outlined,
+                    keyboardType: TextInputType.number,
+                    formatters: [FilteringTextInputFormatter.digitsOnly],
+                  ),
+                  espace,
+                  champ(
                     label: "Motif de la visite",
                     controller: motifController,
-                    icon: Icons.description_outlined),
-              ],
-            ),
-          ),
-          const SizedBox(height: 30),
-          SizedBox(
-            height: 54,
-            child: ElevatedButton.icon(
-              onPressed: saving ? null : () => enregistrer(),
-              icon: saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                          color: Colors.white, strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_circle_outline),
-              label: const Text("Enregistrer",
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF214FE5),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                    icon: Icons.description_outlined,
+                    action: TextInputAction.done,
+                  ),
+                ]),
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 54,
-            child: ElevatedButton.icon(
-              onPressed:
-                  saving ? null : () => enregistrer(ajouterNouveau: true),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text(
-                "Enregistrer et ajouter à nouveau",
-                style: TextStyle(
-                    color: Color(0xFF18243A),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: PacSpace.s4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FilledButton.icon(
+                onPressed: saving ? null : () => enregistrer(),
+                icon: saving
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                            color: PacColors.inkDisabled, strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check, size: 20),
+                label: const Text("Enregistrer"),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDCE4FF),
-                foregroundColor: const Color(0xFF18243A),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+              const SizedBox(height: PacSpace.s3),
+              OutlinedButton.icon(
+                onPressed: saving ? null : () => enregistrer(ajouterNouveau: true),
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+                label: const Text("Enregistrer et en ajouter un autre"),
               ),
-            ),
+            ]),
           ),
         ],
       ),
