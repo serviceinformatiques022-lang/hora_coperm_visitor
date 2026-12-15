@@ -175,7 +175,7 @@ class HomeScreenState extends State<HomeScreen> {
                 style: PacText.numeric.copyWith(color: PacColors.inkMuted)),
             const SizedBox(height: PacSpace.s4),
             Container(
-              padding: const EdgeInsets.all(PacSpace.s3),
+              padding: const EdgeInsets.all(PacSpace.s4),
               decoration: BoxDecoration(
                 color: PacColors.warningSoft,
                 borderRadius: BorderRadius.circular(PacRadius.lg),
@@ -184,14 +184,14 @@ class HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Icon(Icons.badge_outlined,
-                      color: PacColors.warningStrong, size: 22),
+                      color: PacColors.warningStrong, size: 28),
                   const SizedBox(width: PacSpace.s3),
                   Expanded(
                     child: Text(
                       "Assurez-vous d'avoir restitué au visiteur tous les "
                       "documents récupérés à l'accueil (pièce d'identité, "
                       "badge…) avant de confirmer son départ.",
-                      style: PacText.body.copyWith(color: PacColors.warningStrong),
+                      style: PacText.heading.copyWith(color: PacColors.warningStrong),
                     ),
                   ),
                 ],
