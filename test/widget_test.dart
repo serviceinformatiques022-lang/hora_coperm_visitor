@@ -12,23 +12,28 @@ import 'package:visitor/screens/add_visiteur_screen.dart';
 import 'package:visitor/services/api_service.dart';
 import 'package:visitor/theme/theme.dart';
 
-/// Faux serveur : seul CI08766456 est connu (correspondance exacte, comme l'API).
+/// Faux serveur : deux visiteurs connus. `by-cni` cherche le numéro exact,
+/// `search-cni` le début du numéro (3 caractères minimum), comme l'API.
+const connus = [
+  {'nom': 'Stan', 'prenom': 'Zeze', 'num_cni': 'CI08766456', 'telephone': '0747064447'},
+  {'nom': 'Kone', 'prenom': 'Awa', 'num_cni': 'CI0877123', 'telephone': '0102030405'},
+];
+
 http.Client fauxServeur() => MockClient((req) async {
-      if (req.url.path.endsWith('/visiteur/by-cni/')) {
+      final path = req.url.path;
+      if (path.endsWith('/visiteur/by-cni/')) {
         final cni = req.url.queryParameters['num_cni']!.toUpperCase();
-        final body = cni == 'CI08766456'
-            ? {
-                'success': true,
-                'found': true,
-                'visiteur': {
-                  'nom': 'Stan',
-                  'prenom': 'Zeze',
-                  'num_cni': 'CI08766456',
-                  'telephone': '0747064447',
-                },
-              }
-            : {'success': true, 'found': false};
-        return http.Response(jsonEncode(body), 200);
+        final v = connus.where((c) => c['num_cni'] == cni).firstOrNull;
+        return http.Response(
+            jsonEncode({'success': true, 'found': v != null, 'visiteur': v}), 200);
+      }
+      if (path.endsWith('/visiteur/search-cni/')) {
+        final q = req.url.queryParameters['q']!.toUpperCase();
+        final r = q.length < 3
+            ? const []
+            : connus.where((c) => c['num_cni']!.startsWith(q)).toList();
+        return http.Response(
+            jsonEncode({'success': true, 'count': r.length, 'results': r}), 200);
       }
       return http.Response(jsonEncode({'results': []}), 200);
     });
@@ -105,5 +110,25 @@ TERMINAL_API_KEY=cle-test
     await tester.pumpAndSettle();
 
     expect(texte(tester, 'Nom'), isEmpty);
+  });
+
+  testWidgets('Le début du numéro propose les visiteurs déjà venus', (tester) async {
+    await ouvrirFormulaire(tester);
+
+    await tester.enterText(champ('Numéro de la pièce'), 'ci087');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('CI08766456'), findsOneWidget);
+    expect(find.text('CI0877123'), findsOneWidget);
+    expect(texte(tester, 'Nom'), isEmpty);
+
+    await tester.tap(find.text('CI0877123'));
+    await tester.pumpAndSettle();
+
+    expect(texte(tester, 'Numéro de la pièce'), 'CI0877123');
+    expect(texte(tester, 'Nom'), 'Kone');
+    expect(texte(tester, 'Prénom'), 'Awa');
+    expect(find.text('CI08766456'), findsNothing);
   });
 }

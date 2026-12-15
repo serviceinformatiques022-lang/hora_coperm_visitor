@@ -40,8 +40,8 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     super.dispose();
   }
 
-  /// Longueur minimale avant d'interroger l'API (correspondance exacte côté serveur).
-  static const _longueurMinCni = 5;
+  /// Longueur minimale avant de proposer des suggestions (même seuil que l'API).
+  static const _longueurMinCni = 3;
 
   /// Vrai quand nom / prénom / téléphone viennent de la recherche : on ne les
   /// efface alors que si le numéro change, jamais une saisie faite à la main.
@@ -50,7 +50,10 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
   /// Numéro de la dernière recherche lancée : une réponse plus ancienne est ignorée.
   int _rechercheId = 0;
 
-  void rechercherVisiteur(String value, {bool immediate = false}) {
+  /// Visiteurs déjà venus dont le numéro commence par la saisie.
+  List<Map<String, dynamic>> suggestions = [];
+
+  void rechercherVisiteur(String value) {
     debounce?.cancel();
     final cni = value.trim();
 
@@ -60,38 +63,41 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
       telephoneController.clear();
       _autoRempli = false;
     }
+    _rechercheId++;
     setState(() {
       searchMessage = null;
       _searchSuccess = null;
       loadingSearch = false;
+      suggestions = [];
     });
 
     if (cni.length < _longueurMinCni) return;
 
-    debounce = Timer(
-      immediate ? Duration.zero : const Duration(milliseconds: 500),
-      () => _lancerRecherche(cni),
-    );
+    debounce = Timer(const Duration(milliseconds: 300), () => _suggerer(cni));
   }
 
-  Future<void> _lancerRecherche(String cni) async {
+  bool _memeNumero(Map<String, dynamic> v, String cni) =>
+      (v["num_cni"]?.toString() ?? "").trim().toUpperCase() == cni.toUpperCase();
+
+  /// Interroge `search-cni` : remplit directement si le numéro saisi est connu,
+  /// sinon propose les numéros qui commencent par la saisie.
+  Future<void> _suggerer(String cni) async {
     if (!mounted) return;
     final id = ++_rechercheId;
     setState(() => loadingSearch = true);
 
     try {
-      final visiteur = await ApiService.rechercherCni(cni);
+      final resultats = await ApiService.rechercherCniParDebut(cni);
       if (!mounted || id != _rechercheId) return;
 
+      final exact = resultats.where((v) => _memeNumero(v, cni)).firstOrNull;
+      if (exact != null) {
+        _remplir(exact);
+        return;
+      }
       setState(() {
-        if (visiteur != null) {
-          nomController.text = visiteur["nom"]?.toString() ?? "";
-          prenomController.text = visiteur["prenom"]?.toString() ?? "";
-          telephoneController.text = visiteur["telephone"]?.toString() ?? "";
-          _autoRempli = true;
-          searchMessage = "Visiteur déjà venu : informations renseignées.";
-          _searchSuccess = true;
-        } else {
+        suggestions = resultats;
+        if (resultats.isEmpty && cni.length >= 5) {
           searchMessage =
               "Aucun visiteur avec ce numéro : remplissez les champs ci-dessous.";
           _searchSuccess = false;
@@ -108,6 +114,103 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     }
   }
 
+  /// Validation du champ : recherche exacte, utile si le numéro n'est pas
+  /// dans les suggestions (plus de 8 numéros commençant pareil).
+  Future<void> rechercherExact(String value) async {
+    debounce?.cancel();
+    final cni = value.trim();
+    if (cni.isEmpty || _autoRempli) return;
+    final id = ++_rechercheId;
+    setState(() => loadingSearch = true);
+    try {
+      final visiteur = await ApiService.rechercherCni(cni);
+      if (!mounted || id != _rechercheId) return;
+      if (visiteur != null) {
+        _remplir(visiteur);
+      } else {
+        setState(() {
+          suggestions = [];
+          searchMessage =
+              "Aucun visiteur avec ce numéro : remplissez les champs ci-dessous.";
+          _searchSuccess = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted || id != _rechercheId) return;
+      setState(() {
+        searchMessage = "Recherche impossible : $e";
+        _searchSuccess = null;
+      });
+    } finally {
+      if (mounted && id == _rechercheId) setState(() => loadingSearch = false);
+    }
+  }
+
+  /// Remplit le formulaire avec un visiteur déjà venu (suggestion touchée ou numéro exact).
+  void _remplir(Map<String, dynamic> visiteur) {
+    debounce?.cancel();
+    _rechercheId++;
+    final cni = visiteur["num_cni"]?.toString() ?? cniController.text;
+    cniController.value = TextEditingValue(
+      text: cni,
+      selection: TextSelection.collapsed(offset: cni.length),
+    );
+    setState(() {
+      nomController.text = visiteur["nom"]?.toString() ?? "";
+      prenomController.text = visiteur["prenom"]?.toString() ?? "";
+      telephoneController.text = visiteur["telephone"]?.toString() ?? "";
+      _autoRempli = true;
+      suggestions = [];
+      loadingSearch = false;
+      searchMessage = "Visiteur déjà venu : informations renseignées.";
+      _searchSuccess = true;
+    });
+  }
+
+  Widget _listeSuggestions() {
+    return Container(
+      margin: const EdgeInsets.only(top: PacSpace.s1),
+      decoration: BoxDecoration(
+        color: PacColors.surface,
+        borderRadius: BorderRadius.circular(PacRadius.md),
+        border: Border.all(color: PacColors.border),
+        boxShadow: PacShadow.raised,
+      ),
+      child: Column(children: [
+        for (var i = 0; i < suggestions.length; i++) ...[
+          if (i > 0) const Divider(),
+          InkWell(
+            onTap: () => _remplir(suggestions[i]),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: PacSize.controlHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: PacSpace.s3, vertical: PacSpace.s2),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(suggestions[i]["num_cni"]?.toString() ?? "",
+                            style: PacText.numeric.copyWith(color: PacColors.inkBody)),
+                        Text(
+                          "${(suggestions[i]["nom"]?.toString() ?? "").toUpperCase()} "
+                          "${suggestions[i]["prenom"] ?? ""}",
+                          style: PacText.caption.copyWith(color: PacColors.inkMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.north_west, size: 18, color: PacColors.inkMuted),
+                ]),
+              ),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
   void viderFormulaire() {
     debounce?.cancel();
     nomController.clear();
@@ -119,6 +222,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
     _autoRempli = false;
     _rechercheId++;
     setState(() {
+      suggestions = [];
       loadingSearch = false;
       searchMessage = null;
       _searchSuccess = null;
@@ -224,7 +328,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
               const PageTitle(breadcrumb: "Visiteurs", title: "Nouvelle visite"),
               const SizedBox(height: PacSpace.s2),
               Text(
-                "Saisissez la pièce d'identité : un visiteur déjà venu est retrouvé automatiquement.",
+                "Commencez à saisir la pièce d'identité : les visiteurs déjà venus vous sont proposés.",
                 style: PacText.caption.copyWith(color: PacColors.inkMuted),
               ),
             ]),
@@ -245,7 +349,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
                     controller: cniController,
                     icon: Icons.fingerprint,
                     onChanged: rechercherVisiteur,
-                    onSubmitted: (v) => rechercherVisiteur(v, immediate: true),
+                    onSubmitted: rechercherExact,
                     capitalization: TextCapitalization.characters,
                     suffix: loadingSearch
                         ? const Padding(
@@ -257,6 +361,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
                           )
                         : null,
                   ),
+                  if (suggestions.isNotEmpty) _listeSuggestions(),
                   if (searchMessage != null) ...[
                     const SizedBox(height: PacSpace.s1),
                     Text(searchMessage!,

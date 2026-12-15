@@ -48,6 +48,16 @@ class ApiService {
     return null;
   }
 
+  /// Visiteurs déjà venus dont le numéro de pièce commence par [debut]
+  /// (au plus 8, un par numéro ; liste vide sous 3 caractères).
+  static Future<List<Map<String, dynamic>>> rechercherCniParDebut(
+      String debut) async {
+    final r = await _client.get('/visiteur/search-cni/', query: {'q': debut});
+    _check(r, 'Erreur lors de la recherche de la pièce.');
+    final results = r.data['results'] as List<dynamic>? ?? const [];
+    return results.whereType<Map<String, dynamic>>().toList();
+  }
+
   static Future<Map<String, dynamic>> enregistrerVisiteur({
     required String nom,
     required String prenom,
