@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:visitor/core/network/api_client.dart';
 import 'package:visitor/main.dart';
 import 'package:visitor/screens/add_visiteur_screen.dart';
+import 'package:visitor/screens/home_screen.dart';
 import 'package:visitor/services/api_service.dart';
 import 'package:visitor/theme/theme.dart';
 
@@ -130,5 +131,54 @@ TERMINAL_API_KEY=cle-test
     expect(texte(tester, 'Nom'), 'Kone');
     expect(texte(tester, 'Prénom'), 'Awa');
     expect(find.text('CI08766456'), findsNothing);
+  });
+
+  testWidgets('Le départ demande de restituer les documents avant confirmation',
+      (tester) async {
+    var departsEnvoyes = 0;
+    ApiService.client = ApiClient(
+      baseUrl: 'http://test/api',
+      terminalKey: 'cle-test',
+      client: MockClient((req) async {
+        final path = req.url.path;
+        if (path.endsWith('/visiteur/actifs/')) {
+          return http.Response(
+              jsonEncode({
+                'results': [
+                  {'id': 7, 'nom': 'Stan', 'prenom': 'Zeze', 'num_cni': 'CI08766456',
+                   'telephone': '0747064447', 'heure_arr': '08:00', 'motif': 'RDV',
+                   'date': '2026-12-15'}
+                ]
+              }),
+              200);
+        }
+        if (path.endsWith('/visiteur/7/confirm-depart/')) {
+          departsEnvoyes++;
+          return http.Response(jsonEncode({'success': true, 'heure_dep': '10:00'}), 200);
+        }
+        if (path.endsWith('/visiteur/statistiques/')) {
+          return http.Response(jsonEncode({}), 200);
+        }
+        return http.Response(jsonEncode({'results': []}), 200);
+      }),
+    );
+    await tester.pumpWidget(MaterialApp(
+        theme: pacTheme(), home: const Scaffold(body: HomeScreen())));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Confirmer le départ'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('restitué au visiteur tous les documents'),
+        findsOneWidget);
+
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(departsEnvoyes, 0);
+
+    await tester.tap(find.text('Confirmer le départ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Documents restitués, confirmer'));
+    await tester.pumpAndSettle();
+    expect(departsEnvoyes, 1);
   });
 }

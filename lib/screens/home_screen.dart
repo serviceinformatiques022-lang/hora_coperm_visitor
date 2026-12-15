@@ -155,8 +155,69 @@ class HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
+  /// Demande à l'agent d'accueil de vérifier la restitution des documents
+  /// (pièce d'identité, badge…) avant d'enregistrer le départ.
+  Future<bool> _demanderConfirmationDepart(Visiteur visiteur) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: PacColors.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(PacRadius.xl)),
+        title: Text("Confirmer le départ", style: PacText.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(visiteur.nomComplet,
+                style: PacText.bodyStrong.copyWith(color: PacColors.ink)),
+            Text(visiteur.cni,
+                style: PacText.numeric.copyWith(color: PacColors.inkMuted)),
+            const SizedBox(height: PacSpace.s4),
+            Container(
+              padding: const EdgeInsets.all(PacSpace.s3),
+              decoration: BoxDecoration(
+                color: PacColors.warningSoft,
+                borderRadius: BorderRadius.circular(PacRadius.lg),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.badge_outlined,
+                      color: PacColors.warningStrong, size: 22),
+                  const SizedBox(width: PacSpace.s3),
+                  Expanded(
+                    child: Text(
+                      "Assurez-vous d'avoir restitué au visiteur tous les "
+                      "documents récupérés à l'accueil (pièce d'identité, "
+                      "badge…) avant de confirmer son départ.",
+                      style: PacText.body.copyWith(color: PacColors.warningStrong),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text("Annuler"),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text("Documents restitués, confirmer"),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   Future<void> confirmerDepart(Visiteur visiteur) async {
     if (confirmingId != null) return;
+    if (!await _demanderConfirmationDepart(visiteur)) return;
+    if (!mounted || confirmingId != null) return;
     setState(() => confirmingId = visiteur.id);
 
     try {
