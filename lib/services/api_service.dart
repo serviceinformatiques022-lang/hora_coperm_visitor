@@ -2,7 +2,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = "https://stalling-daylong-scheme.ngrok-free.dev/api";
+  /// Définie dans `.env` et injectée avec `--dart-define-from-file=.env`.
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://stalling-daylong-scheme.ngrok-free.dev/api',
+  );
 
   static const Map<String, String> headers = {
     "Content-Type": "application/json",

@@ -215,7 +215,7 @@ class _AddVisiteurScreenState extends State<AddVisiteurScreen> {
               borderRadius: BorderRadius.circular(15),
               boxShadow: [
                 BoxShadow(
-                    color: Colors.black.withOpacity(0.03), blurRadius: 7),
+                    color: Colors.black.withValues(alpha: 0.03), blurRadius: 7),
               ],
             ),
             child: Column(

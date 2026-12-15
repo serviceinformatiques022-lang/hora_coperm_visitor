@@ -203,7 +203,7 @@ class HomeScreenState extends State<HomeScreen> {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.035),
+              color: Colors.black.withValues(alpha: 0.035),
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
@@ -261,7 +261,7 @@ class HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(17),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.035),
+            color: Colors.black.withValues(alpha: 0.035),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -400,7 +400,7 @@ class HomeScreenState extends State<HomeScreen> {
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: const Color(
                         0xFF214FE5,
-                      ).withOpacity(0.5),
+                      ).withValues(alpha: 0.5),
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -425,7 +425,7 @@ class HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(15),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.035),
+            color: Colors.black.withValues(alpha: 0.035),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
